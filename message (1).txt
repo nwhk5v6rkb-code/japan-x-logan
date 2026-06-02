@@ -1,0 +1,307 @@
+-- [[ JAY SAUCE PREMIUM GUI ]] --
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
+local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+ 
+-- Configuration Variables
+local Settings = {
+    Enabled = false,
+    Smoothing = 0.15,         -- Lower value = smoother, higher value = snappier
+    Prediction = 0.135,       -- Velocity prediction factor
+    VerticalOffset = 0,       -- Up/Down offset
+    HorizontalOffset = 0,     -- Left/Right offset
+    ShakeValue = 0,           -- Camera shake intensity (0 to 1)
+}
+ 
+-- Target Variables
+local CurrentTarget = nil
+ 
+-- [[ GUI CREATION ]] --
+local JaySauceGui = Instance.new("ScreenGui")
+local MainFrame = Instance.new("Frame")
+local TitleLabel = Instance.new("TextLabel")
+local Container = Instance.new("ScrollingFrame")
+local UIListLayout = Instance.new("UIListLayout")
+ 
+-- Setup Top-Level GUI
+JaySauceGui.Name = "JaySauce_Engine"
+JaySauceGui.ResetOnSpawn = false
+JaySauceGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+ 
+-- Protect GUI if exploit supports it
+if syn and syn.protect_gui then
+    syn.protect_gui(JaySauceGui)
+    JaySauceGui.Parent = game:GetService("CoreGui")
+elseif gethui then
+    JaySauceGui.Parent = gethui()
+else
+    JaySauceGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+end
+ 
+-- Main Window Frame
+MainFrame.Name = "MainFrame"
+MainFrame.Size = UDim2.new(0, 300, 0, 380)
+MainFrame.Position = UDim2.new(0.35, 0, 0.25, 0)
+MainFrame.BackgroundColor3 = Color3.fromRGB(255, 105, 180) -- Hot Pink
+MainFrame.BorderSizePixel = 0
+MainFrame.Active = true
+MainFrame.Parent = JaySauceGui
+ 
+-- Main Title
+TitleLabel.Name = "TitleLabel"
+TitleLabel.Size = UDim2.new(1, 0, 0, 40)
+TitleLabel.BackgroundColor3 = Color3.fromRGB(230, 80, 160)
+TitleLabel.BorderSizePixel = 0
+TitleLabel.Text = "jay sauce for roblox"
+TitleLabel.TextColor3 = Color3.fromRGB(0, 191, 255) -- Deep Sky Blue
+TitleLabel.Font = Enum.Font.GothamBold
+TitleLabel.TextSize = 18
+TitleLabel.Parent = MainFrame
+ 
+-- Scroll Container for Settings
+Container.Name = "Container"
+Container.Size = UDim2.new(1, -20, 1, -50)
+Container.Position = UDim2.new(0, 10, 0, 45)
+Container.BackgroundTransparency = 1
+Container.BorderSizePixel = 0
+Container.CanvasSize = UDim2.new(0, 0, 0, 400)
+Container.ScrollBarThickness = 4
+Container.Parent = MainFrame
+ 
+UIListLayout.Parent = Container
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+UIListLayout.Padding = UDim.new(0, 10)
+ 
+-- [[ FACTORY FUNCTIONS FOR THEMENING ]] --
+local function CreateStatusLabel(text, valueText)
+    local frame = Instance.new("Frame")
+    frame.Size = UDim2.new(1, 0, 0, 35)
+    frame.BackgroundTransparency = 1
+ 
+    local txt = Instance.new("TextLabel")
+    txt.Size = UDim2.new(0.6, 0, 1, 0)
+    txt.BackgroundTransparency = 1
+    txt.Text = text
+    txt.TextColor3 = Color3.fromRGB(0, 0, 139) -- Dark Blue for contrast
+    txt.Font = Enum.Font.GothamSemibold
+    txt.TextSize = 14
+    txt.TextXAlignment = Enum.TextXAlignment.Left
+    txt.Parent = frame
+ 
+    local val = Instance.new("TextLabel")
+    val.Size = UDim2.new(0.4, 0, 1, 0)
+    val.Position = UDim2.new(0.6, 0, 0, 0)
+    val.BackgroundTransparency = 1
+    val.Text = valueText
+    val.TextColor3 = Color3.fromRGB(0, 235, 255) -- Bright Cyan Blue
+    val.Font = Enum.Font.GothamBold
+    val.TextSize = 14
+    val.TextXAlignment = Enum.TextXAlignment.Right
+    val.Parent = frame
+ 
+    frame.Parent = Container
+    return val
+end
+ 
+local function CreateSlider(name, min, max, default, callback)
+    local sliderFrame = Instance.new("Frame")
+    sliderFrame.Size = UDim2.new(1, -5, 0, 50)
+    sliderFrame.BackgroundTransparency = 1
+    sliderFrame.Parent = Container
+ 
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, 0, 0, 20)
+    label.BackgroundTransparency = 1
+    label.Text = name .. ": " .. tostring(default)
+    label.TextColor3 = Color3.fromRGB(0, 0, 139)
+    label.Font = Enum.Font.GothamSemibold
+    label.TextSize = 12
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = sliderFrame
+ 
+    local slideBackground = Instance.new("Frame")
+    slideBackground.Size = UDim2.new(1, 0, 0, 8)
+    slideBackground.Position = UDim2.new(0, 0, 0, 25)
+    slideBackground.BackgroundColor3 = Color3.fromRGB(200, 50, 130)
+    slideBackground.BorderSizePixel = 0
+    slideBackground.Parent = sliderFrame
+ 
+    local slideButton = Instance.new("TextButton")
+    slideButton.Size = UDim2.new(0, 16, 0, 16)
+    slideButton.AnchorPoint = Vector2.new(0.5, 0.5)
+    slideButton.Position = UDim2.new((default - min) / (max - min), 0, 0.5, 0)
+    slideButton.BackgroundColor3 = Color3.fromRGB(0, 191, 255)
+    slideButton.BorderSizePixel = 0
+    slideButton.Text = ""
+    slideButton.Parent = slideBackground
+ 
+    -- Slide Logic (Isolated Interaction to prevent MainFrame Dragging Conflict)
+    local dragging = false
+ 
+    slideButton.MouseButton1Down:Connect(function()
+        dragging = true
+    end)
+ 
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            dragging = false
+        end
+    end)
+ 
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and input.UserInputType == Enum.UserInputType.MouseMovement then
+            local mousePos = UserInputService:GetMouseLocation()
+            local relativeX = mousePos.X - slideBackground.AbsolutePosition.X
+            local percentage = math.clamp(relativeX / slideBackground.AbsoluteSize.X, 0, 1)
+ 
+            slideButton.Position = UDim2.new(percentage, 0, 0.5, 0)
+            local value = min + (max - min) * percentage
+            value = math.round(value * 1000) / 1000 -- Round to 3 decimal places
+ 
+            label.Text = name .. ": " .. tostring(value)
+            callback(value)
+        end
+    end)
+end
+ 
+-- Render GUI Control Components
+local StatusDisplay = CreateStatusLabel("System Status", "DISABLED [X]")
+CreateSlider("Smoothing Value", 0.01, 1, Settings.Smoothing, function(v) Settings.Smoothing = v end)
+CreateSlider("Prediction Scale", 0, 0.5, Settings.Prediction, function(v) Settings.Prediction = v end)
+CreateSlider("Vertical Offset (Up/Down)", -10, 10, Settings.VerticalOffset, function(v) Settings.VerticalOffset = v end)
+CreateSlider("Horizontal Offset (Left/Right)", -10, 10, Settings.HorizontalOffset, function(v) Settings.HorizontalOffset = v end)
+CreateSlider("Shake Factor", 0, 1, Settings.ShakeValue, function(v) Settings.ShakeValue = v end)
+ 
+-- [[ DRAG LOGIC WITH SLIDER COMPATIBILITY ISOLATION ]] --
+local dragToggle = nil
+local dragStart = nil
+local startPos = nil
+ 
+local function updateInput(input)
+    local delta = input.Position - dragStart
+    local position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    TweenService:Create(MainFrame, TweenInfo.new(0.1), {Position = position}):Play()
+end
+ 
+MainFrame.InputBegan:Connect(function(input)
+    -- Verify the click originated on the background or title, not an interactive element child
+    if input.UserInputType == Enum.UserInputType.MouseButton1 then
+        local target = JaySauceGui:GetGuiObjectsAtPosition(input.Position.X, input.Position.Y)[1]
+        if target == MainFrame or target == TitleLabel then
+            dragToggle = true
+            dragStart = input.Position
+            startPos = MainFrame.Position
+ 
+            input.Changed:Connect(function()
+                if input.UserInputState == Enum.UserInputState.End then
+                    dragToggle = false
+                end
+            end)
+        end
+    end
+end)
+ 
+UserInputService.InputChanged:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseMovement and dragToggle then
+        updateInput(input)
+    end
+end)
+ 
+-- [[ ENGINE CORE LOGIC ]] --
+ 
+-- Target Selection (Finds closest target player to the cursor screen position)
+local function GetClosestPlayerToCursor()
+    local target = nil
+    local shortestDistance = math.huge
+    local mousePos = UserInputService:GetMouseLocation()
+ 
+    for _, player in ipairs(Players:GetPlayers()) do
+        if player ~= LocalPlayer and player.Character and player.Character:FindFirstChild("HumanoidRootPart") and player.Character:FindFirstChild("Humanoid") and player.Character.Humanoid.Health > 0 then
+            local hrp = player.Character.HumanoidRootPart
+            local screenPos, onScreen = Camera:WorldToViewportPoint(hrp.Position)
+ 
+            if onScreen then
+                local distance = (Vector2.new(screenPos.X, screenPos.Y) - mousePos).Magnitude
+                if distance < shortestDistance then
+                    target = player
+                    shortestDistance = distance
+                end
+            end
+        end
+    end
+    return target
+end
+ 
+-- Central Execution Loop
+local EngineConnection
+EngineConnection = RunService.RenderStepped:Connect(function()
+    if not Settings.Enabled then return end
+ 
+    CurrentTarget = GetClosestPlayerToCursor()
+ 
+    if CurrentTarget and CurrentTarget.Character and CurrentTarget.Character:FindFirstChild("HumanoidRootPart") then
+        local targetPart = CurrentTarget.Character.HumanoidRootPart
+        local targetPosition = targetPart.Position
+ 
+        -- Apply Prediction Physics Vector Tracking (Calculates modern latency/velocity compensation)
+        if Settings.Prediction > 0 then
+            targetPosition = targetPosition + (targetPart.Velocity * Settings.Prediction)
+        end
+ 
+        -- Apply Explicit Coordinates Offset Matrix (Up/Down & Left/Right transformations)
+        local offsetVector = Vector3.new(Settings.HorizontalOffset, Settings.VerticalOffset, 0)
+        targetPosition = targetPosition + Camera.CFrame:VectorToWorldSpace(offsetVector)
+ 
+        -- Apply Randomized Value Shake calculation Constraints [min: -1, max: 1]
+        if Settings.ShakeValue > 0 then
+            local shakeX = math.random(-100, 100) / 100 * Settings.ShakeValue
+            local shakeY = math.random(-100, 100) / 100 * Settings.ShakeValue
+            local shakeZ = math.random(-100, 100) / 100 * Settings.ShakeValue
+            targetPosition = targetPosition + Vector3.new(shakeX, shakeY, shakeZ)
+        end
+ 
+        -- Render Dynamic Camera Transformation with Elastic Interpolation (Smoothing Engine)
+        local currentCameraCFrame = Camera.CFrame
+        local targetCFrame = CFrame.new(currentCameraCFrame.Position, targetPosition)
+        Camera.CFrame = currentCameraCFrame:Lerp(targetCFrame, Settings.Smoothing)
+        
+        -- [[ INSERTED CODE: AUTO-FIRE VERSION ]] --
+        -- Uncomment the line below if you want it to fire automatically when locking onto targets
+        -- game:FindService('ReplicatedStorage').MainEvent:FireServer('OneMoreTime')
+    end
+end)
+ 
+-- [[ GLOBAL BIND KEYBOARD CONTROLLER ]] --
+local InputConnection
+InputConnection = UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+ 
+    -- Insert: Toggle Interface Layout
+    if input.KeyCode == Enum.KeyCode.Insert then
+        MainFrame.Visible = not MainFrame.Visible
+ 
+    -- X: Feature Logic On/Off Trigger State
+    elseif input.KeyCode == Enum.KeyCode.X then
+        Settings.Enabled = not Settings.Enabled
+        if Settings.Enabled then
+            StatusDisplay.Text = "RUNNING [X]"
+            StatusDisplay.TextColor3 = Color3.fromRGB(0, 255, 127) -- Bright Electric Green when running
+        else
+            StatusDisplay.Text = "DISABLED [X]"
+            StatusDisplay.TextColor3 = Color3.fromRGB(0, 235, 255)
+        end
+ 
+    -- C: Fire Remote Event (OneMoreTime) -- [[ INSERTED CODE ]] --
+    elseif input.KeyCode == Enum.KeyCode.C then
+        game:FindService('ReplicatedStorage').MainEvent:FireServer('OneMoreTime')
+ 
+    -- F7: Disconnection / Safe Purge System Routine
+    elseif input.KeyCode == Enum.KeyCode.F7 then
+        if EngineConnection then EngineConnection:Disconnect() end
+        if InputConnection then InputConnection:Disconnect() end
+        JaySauceGui:Destroy()
+    end
+end)
